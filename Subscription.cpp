@@ -1,4 +1,6 @@
 #include "Subscription.h"
+#include <fstream>
+#include <ctime>
 
 Subscription::Subscription(string name) {
     userName = name;
@@ -71,23 +73,39 @@ void Subscription::activate() {
     active = true;
     blocked = false;
     daysLeft = selectedTariff.days;
+    endDate = time(nullptr) + selectedTariff.days * 24 * 60 * 60;
 
     cout << "Pidpysku uspishno aktyvovano!\n";
     cout << "Dostup nadano na " << daysLeft << " dniv.\n";
 }
-
+ 
 void Subscription::checkAccess() {
-    if (daysLeft <= 0 && active) {
-        active = false;
-        blocked = true;
-        paid = false;
+    if (!active) {
+        cout << "Dostup ne aktyvnyi!\n";
+        return;
     }
 
-    if (active && paid && !blocked) {
-        cout << "Dostup vidkryto. Mozhna korystuvatys servisom!\n";
-    } else {
-        cout << "Dostup zakryto. Pidpyska ne aktyvna.\n";
+    time_t currentDate = time(nullptr);
+
+    if (currentDate >= endDate) {
+        active = false;
+        paid = false;
+        blocked = true;
+        daysLeft = 0;
+
+        cout << "Termin pidpysky zakinchyvsia!\n";
+        cout << "Dostup zablokovano!\n";
+
+        saveToFile();
+        return;
     }
+
+    daysLeft = static_cast<int>(
+        (endDate - currentDate + 86399) / 86400
+    );
+
+    cout << "Dostup aktyvnyi!\n";
+    cout << "Zalyshylosia dniv: " << daysLeft << "\n";
 }
 
 void Subscription::useService() {
@@ -121,12 +139,24 @@ void Subscription::renew() {
     cin >> answer;
 
     if (answer == 1) {
+        time_t currentDate = time(nullptr);
+
+        if (endDate > currentDate) {
+            endDate += selectedTariff.days * 24 * 60 * 60;
+        } else {
+            endDate = currentDate + selectedTariff.days * 24 * 60 * 60;
+        }
+
         paid = true;
         active = true;
         blocked = false;
-        daysLeft = selectedTariff.days;
 
-        cout << "Pidpysku prodovzheno!\n";
+        daysLeft = static_cast<int>(
+            (endDate - currentDate + 86399) / 86400
+        );
+
+        cout << "Pidpysku uspishno prodovzheno!\n";
+        cout << "Zalyshylosia dniv: " << daysLeft << "\n";
     } else {
         cout << "Prodovzhennia skasovano.\n";
     }
@@ -170,4 +200,76 @@ void Subscription::showStatus() {
     cout << "Zablokovana: " << (blocked ? "tak" : "ni") << "\n";
     cout << "Zalyshok dniv: " << daysLeft << "\n";
     cout << "Vykorystan servisu: " << usageCount << "\n";
+}
+
+void Subscription::saveToFile() const {
+    ofstream file("SubscriptionData.txt");
+
+    if (!file.is_open()) {
+        cout << "Pomylka zberezhennia danykh!\n";
+        return;
+    }
+
+    file << userName << "\n";
+    file << tariffSelected << "\n";
+    file << (tariffSelected ? selectedTariff.id : 0) << "\n";
+    file << paid << "\n";
+    file << active << "\n";
+    file << blocked << "\n";
+    file << daysLeft << "\n";
+    file << usageCount << "\n";
+    file << endDate << "\n";
+
+    file.close();
+
+    cout << "Dani uspishno zberezheni!\n";
+}
+
+bool Subscription::loadFromFile(const vector<Tariff>& tariffs) {
+    ifstream file("SubscriptionData.txt");
+
+    if (!file.is_open()) {
+        cout << "Zberezhenykh danykh ne znaideno.\n";
+        return false;
+    }
+
+    int selectedTariffId;
+
+    getline(file, userName);
+
+    file >> tariffSelected;
+    file >> selectedTariffId;
+    file >> paid;
+    file >> active;
+    file >> blocked;
+    file >> daysLeft;
+    file >> usageCount;
+    file >> endDate;
+
+    if (!file) {
+        cout << "Pomylka chytannia danykh!\n";
+        return false;
+    }
+
+    if (tariffSelected) {
+        auto it = find_if(
+            tariffs.begin(),
+            tariffs.end(),
+            [selectedTariffId](const Tariff& tariff) {
+                return tariff.id == selectedTariffId;
+            }
+        );
+
+        if (it == tariffs.end()) {
+            cout << "Zberezhenyi taryf ne znaideno!\n";
+            return false;
+        }
+
+        selectedTariff = *it;
+    }
+
+    file.close();
+
+    cout << "Dani pidpysky uspishno zavantazheni!\n";
+    return true;
 }

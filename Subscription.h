@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Tariff.h"
+#include <ctime>
 
 class Subscription {
 private:
@@ -11,6 +12,7 @@ private:
     bool active = false;
     bool blocked = false;
     int daysLeft = 0;
+    time_t endDate = 0;
     int usageCount = 0;
 
 public:
@@ -25,4 +27,7 @@ public:
     void simulateUnpaid();
     void disable();
     void showStatus();
+    
+    void saveToFile() const;
+    bool loadFromFile(const vector<Tariff>& tariffs);
 };
